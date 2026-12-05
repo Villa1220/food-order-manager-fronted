@@ -99,6 +99,46 @@ export function finishedMinutes(order: Order): number {
   return Math.max(1, Math.round((end - start) / 60000));
 }
 
+function waveItems(order: Order): { created: number; ready: number | null }[] {
+  const start = new Date(order.received_at).getTime();
+  return order.items.map((item) => ({
+    created: item.created_at ? new Date(item.created_at).getTime() : start,
+    ready: item.ready_at ? new Date(item.ready_at).getTime() : null,
+  }));
+}
+
+/** Hora en que la comanda quedó despachada por primera vez, antes de un agregado posterior. */
+export function firstDispatchEnd(order: Order): number | null {
+  const items = waveItems(order);
+  const candidates = items
+    .map((item) => item.ready)
+    .filter((ready): ready is number => ready != null)
+    .sort((a, b) => a - b);
+  for (const end of candidates) {
+    const existed = items.filter((item) => item.created <= end);
+    if (
+      existed.length > 0 &&
+      existed.every((item) => item.ready != null && item.ready <= end)
+    ) {
+      return end;
+    }
+  }
+  return null;
+}
+
+export function firstDispatchMinutes(order: Order): number | null {
+  const end = firstDispatchEnd(order);
+  if (end == null) return null;
+  const start = new Date(order.received_at).getTime();
+  if (!Number.isFinite(start) || end < start) return null;
+  return Math.max(1, Math.round((end - start) / 60000));
+}
+
+/** La primera pasada ya se despachó. Un helado pedido después no la reabre. */
+export function firstWaveClosed(order: Order): boolean {
+  return firstDispatchEnd(order) != null || isOrderFinished(order);
+}
+
 const CHEER_FALLBACK = [
   (place: string, minutes: number) =>
     `${finishedOpening(place, minutes)} Si el apuro tuviera premio, esta tanda se lo lleva.`,
@@ -117,7 +157,7 @@ export function finishedFallback(place: string, minutes: number, slow: boolean):
 
 export function announceFinished(order: Order) {
   const place = tableVoice(order);
-  const minutes = finishedMinutes(order);
+  const minutes = firstDispatchMinutes(order) ?? finishedMinutes(order);
   const slow = minutes >= 20;
   void fetch(`${API_URL}/api/kitchen/cheer`, {
     method: "POST",
