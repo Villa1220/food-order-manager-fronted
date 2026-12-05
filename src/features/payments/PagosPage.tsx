@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Banknote, FileDown, Minus, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
+import { getSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 import {
   downloadReceipt,
@@ -103,6 +104,10 @@ export default function PagosPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
   const searchCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedIdRef = useRef(selectedId);
+  const payingRef = useRef(paying);
+  selectedIdRef.current = selectedId;
+  payingRef.current = paying;
 
   const loadOrders = useCallback(async () => {
     const data = await apiFetch<{ orders: OpenOrder[] }>("/api/payments/open", {
@@ -133,12 +138,73 @@ export default function PagosPage() {
     setContainers(0);
   }, []);
 
+  const loadDetailRef = useRef(loadDetail);
+  loadDetailRef.current = loadDetail;
+
+  // El aviso del pedido actualiza la lista al momento. Cada minuto se vuelve
+  // a pedir por si el socket se cayó o el cobro no emitió aviso.
   useEffect(() => {
-    void loadOrders()
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "No se pudieron cargar los pagos"),
-      )
-      .finally(() => setLoading(false));
+    let alive = true;
+
+    const refresh = async (changedId?: number) => {
+      try {
+        const open = await loadOrders();
+        if (!alive) return;
+        const selected = selectedIdRef.current;
+        if (selected == null) return;
+        const stillOpen = open.some((order) => order.id === selected);
+        if (!stillOpen) {
+          if (payingRef.current) return;
+          setSelectedId(null);
+          setDetail(null);
+          setDraft({});
+          setContainers(0);
+          setAdderOpen(false);
+          return;
+        }
+        const concernsOpenBill = changedId == null || changedId === selected;
+        if (concernsOpenBill && !payingRef.current) {
+          await loadDetailRef.current(selected, true);
+        }
+      } catch (err: unknown) {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : "No se pudieron cargar los pagos");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+
+    void refresh();
+    const socket = getSocket();
+    let queuedId: number | undefined;
+    let wait: ReturnType<typeof setTimeout> | null = null;
+    const onOrder = (order: { id?: number }) => {
+      if (typeof order?.id === "number") {
+        if (queuedId == null || order.id === selectedIdRef.current) queuedId = order.id;
+      }
+      if (wait) clearTimeout(wait);
+      wait = setTimeout(() => {
+        const changedId = queuedId;
+        queuedId = undefined;
+        wait = null;
+        void refresh(changedId);
+      }, 2000);
+    };
+    const reload = () => void refresh();
+    socket.on("order:new", onOrder);
+    socket.on("order:status", onOrder);
+    socket.on("connect", reload);
+    socket.on("disconnect", reload);
+    const poll = setInterval(reload, 60_000);
+    return () => {
+      alive = false;
+      if (wait) clearTimeout(wait);
+      clearInterval(poll);
+      socket.off("order:new", onOrder);
+      socket.off("order:status", onOrder);
+      socket.off("connect", reload);
+      socket.off("disconnect", reload);
+    };
   }, [loadOrders]);
 
   async function openOrder(orderId: number) {
