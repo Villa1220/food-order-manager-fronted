@@ -23,7 +23,7 @@ import {
   announceNewOrder,
   crossedNudge,
   enableVoice,
-  isOrderFinished,
+  firstWaveClosed,
   kitchenEngine,
   NUDGE_MINUTES,
   nudgeFallback,
@@ -157,7 +157,7 @@ function KdsBoard() {
         seen.orders.set(order.id, {
           items: snapshotItems(order),
           nudges,
-          finished: isOrderFinished(order),
+          finished: firstWaveClosed(order),
         });
       }
       seen.primed = true;
@@ -175,7 +175,7 @@ function KdsBoard() {
         seen.orders.set(order.id, {
           items: snapshotItems(order),
           nudges: previous?.nudges ?? new Set(),
-          finished: isOrderFinished(order),
+          finished: Boolean(previous?.finished) || firstWaveClosed(order),
         });
       }
       return;
@@ -188,18 +188,18 @@ function KdsBoard() {
         seen.orders.set(order.id, {
           items: snapshotItems(order),
           nudges: new Set(),
-          finished: isOrderFinished(order),
+          finished: firstWaveClosed(order),
         });
         continue;
       }
-      const done = isOrderFinished(order);
-      if (done && !previous.finished) announceFinished(order);
+      const closed = firstWaveClosed(order);
+      if (closed && !previous.finished) announceFinished(order);
       const added = addedItems(previous.items, order);
       if (added.length > 0) speak(addedPhrase(added));
       seen.orders.set(order.id, {
         items: snapshotItems(order),
         nudges: previous.nudges,
-        finished: done ? true : false,
+        finished: previous.finished || closed,
       });
     }
   }, [loaded, orders, voiceOn]);
