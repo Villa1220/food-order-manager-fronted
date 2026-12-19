@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, Search, Send, Trash2, X } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, reloadOnFailedFetch } from "@/lib/api";
 import type { Order } from "@/features/orders/types";
 
 export type SearchableItem = {
@@ -88,6 +88,7 @@ export function NewOrderModal({ open, targetOrder, onClose, onSaved }: Props) {
         })
         .catch((err: unknown) => {
           if (!controller.signal.aborted) {
+            if (reloadOnFailedFetch(err)) return;
             setError(err instanceof Error ? err.message : "No se pudo buscar");
           }
         })
@@ -200,6 +201,7 @@ export function NewOrderModal({ open, targetOrder, onClose, onSaved }: Props) {
       reset();
       onSaved(data.order);
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(
         err instanceof Error
           ? err.message

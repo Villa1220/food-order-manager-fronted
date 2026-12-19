@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Plus, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, reloadOnFailedFetch } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import {
   ACTIVE_STATUSES,
@@ -108,6 +108,7 @@ function MesaField({
       });
       onSaved(data.order);
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       onError(err instanceof Error ? err.message : "No se pudo guardar la mesa");
     }
   }
@@ -189,6 +190,7 @@ function ItemNote({
       onSaved(data.order);
       setOpen(false);
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       onError(err instanceof Error ? err.message : "No se pudo guardar el detalle");
     }
   }
@@ -386,6 +388,7 @@ export default function PedidosPage() {
       const data = await apiFetch<{ orders: Order[] }>("/api/orders?active=1");
       setOrders(data.orders);
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "Error de red");
     }
   }, []);
@@ -414,6 +417,7 @@ export default function PedidosPage() {
         prev.map((row) => (row.id === data.order.id ? data.order : row)),
       );
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo marcar el plato");
     }
   }
@@ -441,6 +445,7 @@ export default function PedidosPage() {
         );
       }
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo quitar el plato");
     }
   }
@@ -458,6 +463,7 @@ export default function PedidosPage() {
         description: "Solo lo que todavía no tiene el check.",
       });
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo avisar a cocina");
     }
   }
@@ -475,6 +481,7 @@ export default function PedidosPage() {
         description: "Solo lo que todavía no tiene el check.",
       });
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo avisar a cocina");
     }
   }
@@ -496,6 +503,7 @@ export default function PedidosPage() {
       });
       await loadOrders();
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo cancelar");
     }
   }
