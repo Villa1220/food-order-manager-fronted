@@ -209,18 +209,12 @@ export function oldestPendingMinutes(order: Order, now = Date.now()): number {
 
 export function pendingDishes(
   order: Order,
-  minMinutes: number,
-  now = Date.now(),
 ): { name: string; phrase: string }[] {
   const dishes: { name: string; phrase: string }[] = [];
   for (const item of order.items) {
     const left = pendingUnits(item);
     if (left <= 0) continue;
-    const start = new Date(itemTimerStart(item, order)).getTime();
-    const minutes = Math.floor((now - start) / 60000);
-    if (minutes >= minMinutes) {
-      dishes.push({ name: item.name, phrase: itemPhrase(left, item.name) });
-    }
+    dishes.push({ name: item.name, phrase: itemPhrase(left, item.name) });
   }
   return dishes;
 }

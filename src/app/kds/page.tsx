@@ -132,6 +132,8 @@ function KdsBoard() {
   const [, forceTick] = useState(0);
   const ordersRef = useRef<Order[]>([]);
   const voiceOnRef = useRef(false);
+  const loadSeq = useRef(0);
+  const boardRev = useRef(0);
   const seenRef = useRef<{
     primed: boolean;
     orders: Map<number, { items: ItemSnapshot; nudges: Set<number>; finished: boolean }>;
@@ -217,7 +219,7 @@ function KdsBoard() {
         for (const step of NUDGE_MINUTES) {
           if (step <= level) tracked.nudges.add(step);
         }
-        const dishes = pendingDishes(order, level, now);
+        const dishes = pendingDishes(order);
         if (dishes.length === 0) continue;
         const phrases = dishes.map((dish) => dish.phrase);
         void apiFetch<{ phrase: string }>("/api/kitchen/nudge", {
@@ -256,14 +258,22 @@ function KdsBoard() {
   }, []);
 
   const loadOrders = useCallback(async () => {
+    const mine = ++loadSeq.current;
+    const seen = boardRev.current;
     try {
       const data = await apiFetch<{ orders: Order[] }>("/api/orders?active=1");
+      // Descarta la lista si el socket ya movió el tablero o si salió otra consulta.
+      if (mine !== loadSeq.current || boardRev.current !== seen) {
+        if (mine === loadSeq.current) void loadOrders();
+        return;
+      }
       setOrders(
         [...data.orders].sort(byArrival),
       );
       setError(null);
       setLoaded(true);
     } catch (err) {
+      if (mine !== loadSeq.current) return;
       setError(err instanceof Error ? err.message : "Error de red");
     }
   }, []);
@@ -274,6 +284,7 @@ function KdsBoard() {
     void loadOrders();
     const socket = getSocket();
     const onOrder = (order: Order) => {
+      boardRev.current += 1;
       setOrders((prev) => upsertOrder(prev, order));
     };
     const reload = () => void loadOrders();
