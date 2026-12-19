@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Banknote, FileDown, Minus, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, reloadOnFailedFetch } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 import {
@@ -168,6 +168,7 @@ export default function PagosPage() {
         }
       } catch (err: unknown) {
         if (!alive) return;
+        if (reloadOnFailedFetch(err)) return;
         setError(err instanceof Error ? err.message : "No se pudieron cargar los pagos");
       } finally {
         if (alive) setLoading(false);
@@ -216,6 +217,7 @@ export default function PagosPage() {
     try {
       await loadDetail(orderId);
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo abrir el pedido");
     }
   }
@@ -235,6 +237,7 @@ export default function PagosPage() {
       setMenu(dishes.sort(dessertFirst));
       setMenuReady(true);
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo cargar el menú");
     }
   }
@@ -254,6 +257,7 @@ export default function PagosPage() {
       setMenuOpen(false);
       toast.success("Plato agregado", { description: `${count} × ${dish.name}` });
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo agregar el plato");
     } finally {
       setAddingId(null);
@@ -325,6 +329,7 @@ export default function PagosPage() {
         setDetail(null);
       }
     } catch (err) {
+      if (reloadOnFailedFetch(err)) return;
       setError(err instanceof Error ? err.message : "No se pudo cobrar");
     } finally {
       setPaying(false);
